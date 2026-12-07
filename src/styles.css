@@ -454,3 +454,13 @@ small.ocupado { color: var(--agenda) !important; } small.libre { color: var(--tr
 .grupo-dia .dia-agenda { margin-top: 18px; }
 .atrasadas .dia-agenda h2 { color: var(--gasto); }
 .sel-av.morado { background: #ECE6F5; color: var(--plata); font-weight: 600; }
+
+/* Guardar copia: renglón neutro al final del inicio */
+.copia { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 12px 14px; border-radius: 18px; background: var(--tarjeta); text-align: left;
+  border: 2px solid #D3DACD; box-shadow: 0 3px 0 #D3DACD; transition: transform .1s ease, box-shadow .1s ease; }
+.copia:active { transform: translateY(2px); box-shadow: 0 1px 0 #D3DACD; }
+.cp-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: #E6ECEF; color: var(--agenda); flex: 0 0 auto; }
+.hoja-ic.copia-ic { color: var(--agenda); }
+.hoja-nota { font-size: 16px; color: var(--suave); max-width: 300px; line-height: 1.35; margin-top: -6px; }
+.enviar-copia { background: var(--agenda); color: #fff; }
+.enviar-copia:disabled { opacity: .6; }

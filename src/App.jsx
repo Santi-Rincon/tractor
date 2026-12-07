@@ -6,6 +6,7 @@ import { vibrar, nuevoId, Encabezado, ConfirmarBorrado, Avatar, COLORES_CLIENTE 
 import { CONDUCTORES, labor, totalTrabajo, tiempo, cuentaConductor, deudas, estadoTrabajos } from './reglas.js'
 import { Plata, ElegirDeudor, CuentaCliente, ValorPlata, ElegirConductor, ListoPlata, ReciboPago } from './plata.jsx'
 import { Horas, MisHorasRenglon } from './horas.jsx'
+import { GuardarCopia } from './copia.jsx'
 import { Agenda, Cita, HorasAprox, ElegirDiaCita, ListoCita, nombreDiaCita, diaClave } from './agenda.jsx'
 import { Categoria, Detalle, Cuanto, Foto, ReciboGasto, categoria } from './gasto.jsx'
 import {
@@ -484,6 +485,7 @@ function Inicio({ yo, citasHoy, registros, clientes, trabajos, pagos, onHoras, o
           </button>
         )}
       </section>
+      <GuardarCopia yo={yo} />
     </main>
   )
 }
