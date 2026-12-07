@@ -3,26 +3,6 @@ import { Icon } from './Icon.jsx'
 import { Encabezado, Avatar, ConfirmarBorrado, vibrar } from './comunes.jsx'
 import { plata } from './formato.js'
 
-const totalDeben = (deudas) => deudas.reduce((s, d) => s + Math.max(0, d.debe), 0)
-
-// Renglón del inicio: las caras de los clientes y cuánto le deben al tractor.
-export function ClientesRenglon({ deudas, onAbrir }) {
-  const total = totalDeben(deudas)
-  const deben = deudas.filter((d) => d.debe > 0).length
-  const caras = [...deudas].sort((a, b) => b.debe - a.debe).slice(0, 3)
-  return (
-    <button type="button" class="clientes-r" onClick={() => { vibrar(8); onAbrir() }}>
-      <span class="caras">
-        {caras.length ? caras.map((d) => <Avatar cliente={d.cliente} tam="s" />)
-          : <span class="cr-ic"><Icon name="users-three-duotone" class="ic-s" /></span>}
-      </span>
-      <span class="rt"><b>Clientes</b><small>{deudas.length === 0 ? 'todavía no hay' : deben ? `${deben} de ${deudas.length} deben` : `${deudas.length} · nadie debe`}</small></span>
-      {total > 0 && <span class="mh-debe"><small>le deben</small><b class="rojo">{plata(total)}</b></span>}
-      <Icon name="caret-right-bold" class="ic-xs flecha" />
-    </button>
-  )
-}
-
 function estadoCliente(d) {
   if (d.debe > 0) return <span class="amt debe">{plata(d.debe)}</span>
   if (d.debe < 0) return <span class="est a-favor">a favor {plata(-d.debe)}</span>
@@ -37,7 +17,6 @@ export function Clientes({ deudas, onVolver, onCliente }) {
   const lista = deudas.filter((d) => d.cliente.nombre.toLowerCase().includes(q))
   const deben = lista.filter((d) => d.debe > 0).sort((a, b) => b.debe - a.debe)
   const resto = lista.filter((d) => d.debe <= 0)
-  const total = totalDeben(deudas)
   const fila = (d) => (
     <button type="button" class="row" onClick={() => { vibrar(8); onCliente(d.cliente.id) }}>
       <Avatar cliente={d.cliente} tam="s" />
@@ -50,11 +29,6 @@ export function Clientes({ deudas, onVolver, onCliente }) {
   return (
     <main class="scr">
       <Encabezado titulo="Clientes" onVolver={onVolver} />
-      <section class="hero-clientes">
-        <span>Le deben al tractor</span>
-        <b><span class="cur">$</span>{plata(total)}</b>
-        <small>{deudas.length} {deudas.length === 1 ? 'cliente' : 'clientes'}</small>
-      </section>
       {deudas.length > 6 && (
         <input class="campo buscar" type="search" value={buscar} placeholder="Buscar por nombre" onInput={(e) => setBuscar(e.currentTarget.value)} />
       )}

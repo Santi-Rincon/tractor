@@ -6,9 +6,9 @@ import { plata, fechaLarga, saludo, cuando, nombreDia } from './formato.js'
 import { vibrar, nuevoId, Encabezado, ConfirmarBorrado, Avatar, COLORES_CLIENTE } from './comunes.jsx'
 import { CONDUCTORES, SOCIOS, labor, totalTrabajo, tiempo, cuentaConductor, deudas, estadoTrabajos } from './reglas.js'
 import { Plata, ElegirDeudor, CuentaCliente, ValorPlata, ElegirConductor, ListoPlata, ReciboPago } from './plata.jsx'
-import { Horas, MisHorasRenglon } from './horas.jsx'
+import { Horas } from './horas.jsx'
 import { GuardarCopia } from './copia.jsx'
-import { ClientesRenglon, Clientes, EditarCliente } from './clientes.jsx'
+import { Clientes, EditarCliente } from './clientes.jsx'
 import { Agenda, Cita, HorasAprox, ElegirDiaCita, ListoCita, nombreDiaCita, diaClave } from './agenda.jsx'
 import { Categoria, Detalle, Cuanto, Foto, ReciboGasto, categoria } from './gasto.jsx'
 import {
@@ -22,7 +22,9 @@ const ACCIONES = [
   { id: 'trabajo', nombre: 'Trabajo', pista: 'lo que se hizo hoy', icono: 'tractor-duotone' },
   { id: 'gasto', nombre: 'Gasto', pista: 'ACPM, repuestos…', icono: 'gas-pump-duotone' },
   { id: 'plata', nombre: 'Plata', pista: 'cobros y cuentas', icono: 'hand-coins-duotone' },
-  { id: 'agenda', nombre: 'Agenda', pista: 'apartar un día', icono: 'calendar-dots-duotone' }
+  { id: 'agenda', nombre: 'Agenda', pista: 'apartar un día', icono: 'calendar-dots-duotone' },
+  { id: 'clientes', nombre: 'Clientes', pista: 'cuentas de cada uno', icono: 'users-three-duotone' },
+  { id: 'horas', nombre: 'Mis horas', pista: 'lo del conductor', icono: 'clock-duotone' }
 ]
 
 const FILTROS = [
@@ -348,12 +350,14 @@ export function App() {
   let vista
   switch (pantalla) {
     case 'inicio': vista = (
-      <Inicio yo={yo} datos={datos} deudas={listaDeudas} onClientes={() => ir('clientes')} onCargarCopia={cargarCopia} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
+      <Inicio yo={yo} datos={datos} deudas={listaDeudas} onCargarCopia={cargarCopia} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
         onAccion={(a) => {
           if (a === 'gasto') { setBg(borradorGasto()); ir('g-categoria') }
           else if (a === 'trabajo') empezarTrabajo()
           else if (a === 'plata') ir('plata')
           else if (a === 'agenda') { setDiaAgenda(null); ir('agenda') }
+          else if (a === 'clientes') ir('clientes')
+          else if (a === 'horas') ir('horas')
           else mostrarAviso(`${ACCIONES.find((x) => x.id === a).nombre} llega en la próxima versión`)
         }} />
     ); break
@@ -546,7 +550,15 @@ function Fila({ item, clientes = [], onAbrir }) {
   )
 }
 
-function Inicio({ yo, datos, deudas, onClientes, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo, onCargarCopia }) {
+function Inicio({ yo, datos, deudas, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo, onCargarCopia }) {
+  const conductor = CONDUCTORES.includes(yo)
+  const pista = (a) => {
+    if (a.id === 'trabajo' && !conductor) return 'ver lo trabajado'
+    if (a.id === 'agenda' && citasHoy) return `hoy: ${citasHoy} ${citasHoy === 1 ? 'cita' : 'citas'}`
+    if (a.id === 'clientes') return deudas.length ? `${deudas.length} ${deudas.length === 1 ? 'cliente' : 'clientes'}` : 'todavía no hay'
+    if (a.id === 'horas') return conductor ? `se me debe ${plata(cuentaConductor(trabajos, yo, pagos).debe)}` : 'de los conductores'
+    return a.pista
+  }
   return (
     <main class="scr">
       <header class="top">
@@ -557,13 +569,11 @@ function Inicio({ yo, datos, deudas, onClientes, citasHoy, registros, clientes, 
         {ACCIONES.map((a) => (
           <button type="button" class={`tile t-${a.id}`} onClick={() => { vibrar(10); onAccion(a.id) }}>
             <Icon name={a.icono} />
-            <span class="tl">{a.nombre}</span>
-            <span class="th">{a.id === 'trabajo' && !CONDUCTORES.includes(yo) ? 'ver lo trabajado' : a.id === 'agenda' && citasHoy ? `hoy: ${citasHoy} ${citasHoy === 1 ? 'cita' : 'citas'}` : a.pista}</span>
+            <span class="tl">{a.id === 'horas' && !conductor ? 'Horas' : a.nombre}</span>
+            <span class="th">{pista(a)}</span>
           </button>
         ))}
       </div>
-      <ClientesRenglon deudas={deudas} onAbrir={onClientes} />
-      {CONDUCTORES.includes(yo) && <MisHorasRenglon cuenta={cuentaConductor(trabajos, yo, pagos)} onAbrir={onHoras} />}
       <section class="last">
         <h2 class="lh">Lo último que se anotó</h2>
         {registros.length === 0 && <p class="vacio">Todavía no hay nada. Toque <b>Gasto</b> o <b>Trabajo</b> para anotar el primero.</p>}

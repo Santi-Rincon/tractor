@@ -5,18 +5,6 @@ import { CONDUCTORES, SOCIOS, labor, tiempo, cuentaConductor, ganadoConductor } 
 
 const cifras = (c) => [c.minutos ? tiempo(c.minutos) : '0 h', c.bultos ? `${c.bultos} bultos` : ''].filter(Boolean).join(' · ')
 
-// Renglón del inicio de Raúl y Leo.
-export function MisHorasRenglon({ cuenta, onAbrir }) {
-  return (
-    <button type="button" class="mis-horas" onClick={() => { vibrar(8); onAbrir() }}>
-      <span class="mh-ic"><Icon name="clock-duotone" class="ic-s" /></span>
-      <span class="rt"><b>Mis horas</b><small>{cifras(cuenta)}</small></span>
-      <span class="mh-debe"><small>se me debe</small><b>{plata(cuenta.debe)}</b></span>
-      <Icon name="caret-right-bold" class="ic-xs flecha" />
-    </button>
-  )
-}
-
 // Horas de los conductores. Los dueños ven a todos; el conductor solo lo suyo.
 export function Horas({ yo, trabajos, pagos, clientes, elegido, onElegir, onVolver, onAbrir, onAnadir }) {
   const esConductor = CONDUCTORES.includes(yo)

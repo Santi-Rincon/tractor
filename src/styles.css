@@ -53,6 +53,7 @@ h1, h2, p { margin: 0; }
 .tile:active { transform: scale(.94); transition-duration: .1s; }
 .t-trabajo { background: var(--trabajo); } .t-gasto { background: var(--gasto); }
 .t-plata { background: var(--plata); } .t-agenda { background: var(--agenda); }
+.t-clientes { background: #8C3A2B; } .t-horas { background: #4A4F45; }
 .tl { font-size: 23px; font-weight: 600; line-height: 1.1; }
 .th { font-size: 14px; line-height: 1.25; }
 .last { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; gap: 8px; }
@@ -480,7 +481,7 @@ small.ocupado { color: var(--agenda) !important; } small.libre { color: var(--tr
 .hero-clientes > span { font-size: 16px; color: var(--suave); font-weight: 500; }
 .hero-clientes > b { font-size: 42px; font-weight: 600; color: var(--peligro); font-variant-numeric: tabular-nums; line-height: 1.15; }
 .hero-clientes small { font-size: 15px; color: var(--suave); }
-.hero-clientes + .campo.buscar { margin-top: 16px; }
+.bar + .campo.buscar { margin-top: 14px; }
 .est { font-size: 13px; font-weight: 600; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
 .est.paz { background: #E1ECE4; color: var(--trabajo); }
 .est.a-favor { background: #ECE6F5; color: var(--plata); }
