@@ -19,11 +19,12 @@ export function Barra({ titulo, paso, pasos, onVolver, color = 'gasto' }) {
   )
 }
 
-export function Encabezado({ titulo, onVolver }) {
+export function Encabezado({ titulo, onVolver, derecha }) {
   return (
     <div class="bar">
       <button type="button" class="back" onClick={onVolver} aria-label="Volver"><Icon name="arrow-left-bold" class="ic-s" /></button>
       <span class="crumb"><b class="neutro">{titulo}</b></span>
+      {derecha}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { Icon } from './Icon.jsx'
 import { Encabezado, Avatar, vibrar } from './comunes.jsx'
 import { plata, nombreDia } from './formato.js'
-import { CONDUCTORES, labor, tiempo, cuentaConductor, ganadoConductor } from './reglas.js'
+import { CONDUCTORES, SOCIOS, labor, tiempo, cuentaConductor, ganadoConductor } from './reglas.js'
 
 const cifras = (c) => [c.minutos ? tiempo(c.minutos) : '0 h', c.bultos ? `${c.bultos} bultos` : ''].filter(Boolean).join(' · ')
 
@@ -20,7 +20,7 @@ export function MisHorasRenglon({ cuenta, onAbrir }) {
 // Horas de los conductores. Los dueños ven a todos; el conductor solo lo suyo.
 export function Horas({ yo, trabajos, pagos, clientes, elegido, onElegir, onVolver, onAbrir, onAnadir }) {
   const esConductor = CONDUCTORES.includes(yo)
-  const quienes = !esConductor || yo === 'Raúl' ? CONDUCTORES : [yo]
+  const quienes = !esConductor || SOCIOS.includes(yo) ? CONDUCTORES : [yo]
   const cuentas = quienes.map((c) => cuentaConductor(trabajos, c, pagos))
   // Sin elección: uno mismo si maneja; si no, el último que trabajó.
   const porDefecto = esConductor ? yo : (trabajos.find((t) => quienes.includes(t.conductor))?.conductor ?? quienes[0])

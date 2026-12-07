@@ -4,14 +4,15 @@ import { cargar, pedirPersistencia, guardarLista, guardarYo, guardarFoto, borrar
 import { fotoDeTexto } from './copia.js'
 import { plata, fechaLarga, saludo, cuando, nombreDia } from './formato.js'
 import { vibrar, nuevoId, Encabezado, ConfirmarBorrado, Avatar, COLORES_CLIENTE } from './comunes.jsx'
-import { CONDUCTORES, labor, totalTrabajo, tiempo, cuentaConductor, deudas, estadoTrabajos } from './reglas.js'
+import { CONDUCTORES, SOCIOS, labor, totalTrabajo, tiempo, cuentaConductor, deudas, estadoTrabajos } from './reglas.js'
 import { Plata, ElegirDeudor, CuentaCliente, ValorPlata, ElegirConductor, ListoPlata, ReciboPago } from './plata.jsx'
 import { Horas, MisHorasRenglon } from './horas.jsx'
 import { GuardarCopia } from './copia.jsx'
+import { ClientesRenglon, Clientes, EditarCliente } from './clientes.jsx'
 import { Agenda, Cita, HorasAprox, ElegirDiaCita, ListoCita, nombreDiaCita, diaClave } from './agenda.jsx'
 import { Categoria, Detalle, Cuanto, Foto, ReciboGasto, categoria } from './gasto.jsx'
 import {
-  ElegirCliente, ClienteNuevo, ElegirVereda, ElegirLabor, Tiempo, Bultos, Pregunta, Valor,
+  ElegirCliente, ClienteNuevo, ElegirVereda, ElegirLabor, Tiempo, Bultos, PrecioBulto, Pregunta, Valor,
   Resumen, ListoTrabajo, ReciboTrabajo, ReciboCobro, Trabajados
 } from './trabajo.jsx'
 
@@ -32,7 +33,9 @@ const FILTROS = [
 ]
 
 const borradorGasto = () => ({ categoria: null, detalle: '', digitos: '' })
-const borradorTrabajo = () => ({ cliente: null, vereda: '', labores: [], idx: 0, tipo: null, acpm: '', pago: '', dia: '', citaId: null })
+// editando: id del trabajo que se corrige; alResumen: después de cada paso se vuelve al resumen.
+const borradorTrabajo = () => ({ cliente: null, vereda: '', labores: [], idx: 0, tipo: null, bultos: 0, acpm: '', pago: '', dia: '', citaId: null, editando: null, alResumen: false })
+const diaDe = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function App() {
   const [listo, setListo] = useState(false)
@@ -146,15 +149,60 @@ export function App() {
   const veredas = [...new Set([...datos.clientes.map((c) => c.vereda), ...datos.trabajos.map((t) => t.vereda)].filter(Boolean))]
   const elegirVereda = (v) => { setBt((b) => ({ ...b, vereda: v, idx: b.labores.length })); ir('t-labor') }
   const elegirLabor = (tipo) => { setBt((b) => ({ ...b, tipo })); ir(labor(tipo).porHora ? 't-tiempo' : 't-bultos') }
+  // Desde el resumen cada cambio vuelve al resumen; en un trabajo nuevo se sigue el camino normal.
+  const alResumen = () => {
+    const i = pilaRef.current.lastIndexOf('t-resumen')
+    if (i >= 0) fijarPila(pilaRef.current.slice(0, i + 1), 'atras')
+    else ir('t-resumen')
+  }
   const laborLista = (l) => {
     setBt((b) => { const labores = [...b.labores]; labores[b.idx] = l; return { ...b, labores } })
-    ir('t-otra')
+    bt.alResumen ? alResumen() : ir('t-acpm')
   }
-  const otraLabor = () => { setBt((b) => ({ ...b, idx: b.labores.length })); ir('t-labor') }
+  const quitarLabor = () => {
+    setBt((b) => ({ ...b, labores: b.labores.filter((_, i) => i !== b.idx) }))
+    alResumen()
+  }
+  const puedeQuitar = bt.alResumen && bt.idx < bt.labores.length && bt.labores.length > 1
+  const cambiarLabor = (i) => {
+    const tipo = bt.labores[i].tipo
+    setBt((b) => ({ ...b, idx: i, tipo, alResumen: true }))
+    ir(labor(tipo).porHora ? 't-tiempo' : 't-bultos')
+  }
+  const otraLabor = () => { setBt((b) => ({ ...b, idx: b.labores.length, alResumen: true })); ir('t-labor') }
+  const cambiarDesdeResumen = (p) => { setBt((b) => ({ ...b, alResumen: true })); ir(p) }
+  const trasAcpm = () => bt.alResumen ? alResumen() : ir('t-pago')
 
   const trabajoEnCurso = () => ({ cliente: bt.cliente, vereda: bt.vereda, labores: bt.labores, acpmCliente: Number(bt.acpm || 0) })
 
+  const editarTrabajo = (t) => {
+    const cobro = datos.cobros.find((c) => c.trabajoId === t.id)
+    const cliente = datos.clientes.find((c) => c.id === t.clienteId) ?? { id: t.clienteId, nombre: t.clienteNombre, vereda: t.vereda }
+    const dia = diaDe(t.fecha)
+    setBt({ ...borradorTrabajo(), cliente, vereda: t.vereda, labores: t.labores, acpm: t.acpmCliente ? String(t.acpmCliente) : '',
+      pago: cobro ? String(cobro.valor) : '', dia: dia === diaDe(new Date()) ? '' : dia, editando: t.id, alResumen: true })
+    ir('t-resumen')
+  }
+
+  const guardarEdicion = async () => {
+    const t = datos.trabajos.find((x) => x.id === bt.editando)
+    // Se conserva la hora; solo cambia el día si lo movieron.
+    const fecha = new Date(t.fecha)
+    const [a, m, d] = (bt.dia || diaDe(new Date())).split('-').map(Number)
+    fecha.setFullYear(a, m - 1, d)
+    const nuevo = { ...t, fecha: fecha.toISOString(), labores: bt.labores, acpmCliente: Number(bt.acpm || 0), editado: new Date().toISOString() }
+    const pago = Number(bt.pago || 0)
+    const cobro = datos.cobros.find((c) => c.trabajoId === t.id)
+    let cobros = datos.cobros.filter((c) => c.trabajoId !== t.id)
+    if (pago > 0) cobros = [cobro ? { ...cobro, valor: pago } : { id: nuevoId(), fecha: nuevo.fecha, clienteId: t.clienteId, clienteNombre: t.clienteNombre, valor: pago, recibio: yo, trabajoId: t.id, registradoPor: yo }, ...cobros]
+    await actualizar({ trabajos: datos.trabajos.map((x) => x.id === t.id ? nuevo : x), cobros })
+    const i = pilaRef.current.lastIndexOf('recibo')
+    fijarPila(i >= 0 ? pilaRef.current.slice(0, i + 1) : ['inicio'], 'atras')
+    vibrar(30); mostrarAviso('Se guardaron los cambios')
+  }
+
   const guardarTrabajo = async () => {
+    if (bt.editando) return guardarEdicion()
     // Si el trabajo fue otro día, se guarda en ese día con la hora actual.
     const fecha = new Date()
     if (bt.dia) { const [a, m, d] = bt.dia.split('-').map(Number); fecha.setFullYear(a, m - 1, d) }
@@ -214,7 +262,7 @@ export function App() {
   }
 
   // ---------- Plata ----------
-  const soloConductor = CONDUCTORES.includes(yo) && yo !== 'Raúl'
+  const soloConductor = CONDUCTORES.includes(yo) && !SOCIOS.includes(yo)
   const listaDeudas = deudas(datos.clientes, datos.trabajos, datos.cobros)
   const cuentasConductores = CONDUCTORES.map((c) => cuentaConductor(datos.trabajos, c, datos.pagos))
   const empezarCobro = (cliente) => {
@@ -235,6 +283,24 @@ export function App() {
     await actualizar({ pagos: [p, ...datos.pagos] })
     setUltimo({ tipo: 'pago', id: p.id }); vibrar(30); terminar('pc-listo')
   }
+  // ---------- Clientes ----------
+  const abrirCliente = (id) => { setClienteVisto(id); ir('cliente') }
+  const guardarCliente = async (nombre, vereda) => {
+    const id = clienteVisto
+    const renombrar = (x) => x.clienteId === id ? { ...x, clienteNombre: nombre } : x
+    await actualizar({
+      clientes: datos.clientes.map((c) => c.id === id ? { ...c, nombre, vereda } : c),
+      trabajos: datos.trabajos.map(renombrar), cobros: datos.cobros.map(renombrar), citas: datos.citas.map(renombrar)
+    })
+    volver(); mostrarAviso('Se guardó el cliente')
+  }
+  const borrarCliente = async () => {
+    await actualizar({ clientes: datos.clientes.filter((c) => c.id !== clienteVisto) })
+    const i = pilaRef.current.lastIndexOf('clientes')
+    fijarPila(i >= 0 ? pilaRef.current.slice(0, i + 1) : ['inicio'], 'atras')
+    mostrarAviso('Se borró el cliente')
+  }
+
   const borrarCobro = (id) => actualizar({ cobros: datos.cobros.filter((x) => x.id !== id) })
   const borrarPago = (id) => actualizar({ pagos: datos.pagos.filter((x) => x.id !== id) })
 
@@ -274,7 +340,7 @@ export function App() {
   const faltaTrabajo = pantalla.startsWith('t-') && !['t-cliente', 't-nuevo', 't-listo'].includes(pantalla) && !bt.cliente
   const citaVista = datos.citas.find((c) => c.id === citaAbierta)
   const faltaAgenda = (['a-labor', 'a-horas', 'a-dia'].includes(pantalla) && !bc.cliente) || (['cita', 'cita-dia', 'a-listo'].includes(pantalla) && !citaVista)
-  const faltaPlata = (pantalla === 'p-valor' && !bp.cliente) || (pantalla === 'pc-valor' && !bp.conductor) || (pantalla === 'cliente' && !listaDeudas.find((d) => d.cliente.id === clienteVisto))
+  const faltaPlata = (pantalla === 'p-valor' && !bp.cliente) || (pantalla === 'pc-valor' && !bp.conductor) || (['cliente', 'cliente-editar'].includes(pantalla) && !listaDeudas.find((d) => d.cliente.id === clienteVisto))
   if (faltaGasto || faltaTrabajo || faltaPlata || faltaAgenda || (pantalla.endsWith('-listo') && pantalla !== 'a-listo' && !ult) || (pantalla === 'recibo' && !reg)) pantalla = 'inicio'
 
   const cli = bt.cliente
@@ -282,7 +348,7 @@ export function App() {
   let vista
   switch (pantalla) {
     case 'inicio': vista = (
-      <Inicio yo={yo} datos={datos} onCargarCopia={cargarCopia} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
+      <Inicio yo={yo} datos={datos} deudas={listaDeudas} onClientes={() => ir('clientes')} onCargarCopia={cargarCopia} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
         onAccion={(a) => {
           if (a === 'gasto') { setBg(borradorGasto()); ir('g-categoria') }
           else if (a === 'trabajo') empezarTrabajo()
@@ -321,7 +387,7 @@ export function App() {
     case 'historial': vista = <Historial registros={registros} clientes={datos.clientes} filtro={filtro} onFiltro={setFiltro} onVolver={volver} onAbrir={abrir} />; break
     case 'recibo':
       if (abierto.tipo === 'gasto') vista = <ReciboGasto gasto={reg} yo={yo} onVolver={volver} onBorrar={(id) => borrarDesdeRecibo('gasto', id)} />
-      else if (abierto.tipo === 'trabajo') vista = <ReciboTrabajo t={reg} estado={estadoTrabajos(datos.trabajos, datos.cobros)[reg.id]} cliente={datos.clientes.find((c) => c.id === reg.clienteId)} cobro={datos.cobros.find((c) => c.trabajoId === reg.id)} yo={yo} onVolver={volver} onBorrar={(id) => borrarDesdeRecibo('trabajo', id)} />
+      else if (abierto.tipo === 'trabajo') vista = <ReciboTrabajo t={reg} estado={estadoTrabajos(datos.trabajos, datos.cobros)[reg.id]} cliente={datos.clientes.find((c) => c.id === reg.clienteId)} cobro={datos.cobros.find((c) => c.trabajoId === reg.id)} yo={yo} onVolver={volver} onBorrar={(id) => borrarDesdeRecibo('trabajo', id)} onEditar={() => editarTrabajo(reg)} />
       else if (abierto.tipo === 'pago') vista = <ReciboPago p={reg} yo={yo} onVolver={volver} onBorrar={(id) => borrarDesdeRecibo('pago', id)} />
       else vista = <ReciboCobro c={reg} cliente={datos.clientes.find((c) => c.id === reg.clienteId)} yo={yo} onVolver={volver} onVerTrabajo={() => abrir('trabajo', reg.trabajoId)} onBorrar={(id) => borrarDesdeRecibo('cobro', id)} />
       break
@@ -332,11 +398,17 @@ export function App() {
         conductores={soloConductor ? cuentasConductores.filter((c) => c.conductor === yo) : cuentasConductores}
         onVolver={volver} onCobrar={() => empezarCobro()} onPagarConductor={empezarPagoConductor} onAbrir={abrir}
         onVerPagos={() => { setFiltro('cobro'); ir('historial') }}
-        onCliente={(id) => { setClienteVisto(id); ir('cliente') }} onConductor={(c) => { setConductorHoras(c); ir('horas') }} />
+        onCliente={abrirCliente} onConductor={(c) => { setConductorHoras(c); ir('horas') }} />
     ); break
     case 'cliente': vista = (
       <CuentaCliente d={listaDeudas.find((d) => d.cliente.id === clienteVisto)} onVolver={volver} onAbrir={abrir}
-        onCobrar={() => empezarCobro(datos.clientes.find((c) => c.id === clienteVisto))} />
+        onCobrar={() => empezarCobro(datos.clientes.find((c) => c.id === clienteVisto))} onEditar={() => ir('cliente-editar')} />
+    ); break
+    case 'clientes': vista = <Clientes deudas={listaDeudas} onVolver={volver} onCliente={abrirCliente} />; break
+    case 'cliente-editar': vista = (
+      <EditarCliente d={listaDeudas.find((d) => d.cliente.id === clienteVisto)} citas={datos.citas.filter((c) => c.clienteId === clienteVisto).length}
+        otros={datos.clientes.filter((c) => c.id !== clienteVisto)} veredas={veredas}
+        onVolver={volver} onGuardar={guardarCliente} onBorrar={borrarCliente} />
     ); break
     case 'p-cliente': vista = <ElegirDeudor deudas={listaDeudas} onVolver={volver} onElegir={(c) => { setBp((b) => ({ ...b, cliente: c })); ir('p-valor') }} />; break
     case 'p-valor': {
@@ -380,32 +452,40 @@ export function App() {
     case 't-nuevo': vista = <ClienteNuevo onVolver={volver} onCrear={crearCliente} />; break
     case 't-vereda': vista = <ElegirVereda cliente={cli} veredas={veredas} onVolver={volver} onElegir={elegirVereda} />; break
     case 't-labor': vista = <ElegirLabor cliente={cli} onVolver={volver} onElegir={elegirLabor} />; break
-    case 't-tiempo': vista = <Tiempo cliente={cli} tipo={bt.tipo} inicial={bt.labores[bt.idx]?.tipo === bt.tipo ? bt.labores[bt.idx] : null} onVolver={volver} onListo={laborLista} />; break
-    case 't-bultos': vista = <Bultos cliente={cli} inicial={bt.labores[bt.idx]?.tipo === 'remolcada' ? bt.labores[bt.idx] : null} onVolver={volver} onListo={laborLista} />; break
-    case 't-otra': vista = (
-      <Pregunta cliente={cli} pregunta={`¿Hizo otra labor para ${cli.nombre} hoy?`} si="agregar otra" no="seguir" iconoSi="plus-bold"
-        onVolver={volver} onSi={otraLabor} onNo={() => ir('t-acpm')} />
+    case 't-tiempo': vista = <Tiempo cliente={cli} tipo={bt.tipo} inicial={bt.labores[bt.idx]?.tipo === bt.tipo ? bt.labores[bt.idx] : null} onVolver={volver} onListo={laborLista} onQuitar={puedeQuitar ? quitarLabor : null} />; break
+    case 't-bultos': vista = (
+      <Bultos cliente={cli} inicial={bt.labores[bt.idx]?.tipo === 'remolcada' ? bt.labores[bt.idx] : null} onVolver={volver}
+        onListo={(n) => { setBt((b) => ({ ...b, bultos: n })); ir('t-precio') }} onQuitar={puedeQuitar ? quitarLabor : null} />
+    ); break
+    case 't-precio': vista = (
+      <PrecioBulto cliente={cli} bultos={bt.bultos} inicial={bt.labores[bt.idx]?.tipo === 'remolcada' ? bt.labores[bt.idx].precioBulto : null}
+        onVolver={volver} onListo={laborLista} />
     ); break
     case 't-acpm': vista = (
       <Pregunta cliente={cli} pregunta={`¿${cli.nombre} puso ACPM?`} si="anotar cuánto" no="lo puso el tractor" iconoSi="gas-pump-duotone"
-        onVolver={volver} onSi={() => ir('t-acpm-valor')} onNo={() => { setBt((b) => ({ ...b, acpm: '' })); ir('t-pago') }} />
+        onVolver={volver} onSi={() => ir('t-acpm-valor')} onNo={() => { setBt((b) => ({ ...b, acpm: '' })); trasAcpm() }} />
     ); break
     case 't-acpm-valor': vista = (
       <Valor cliente={cli} pregunta="¿Cuánto ACPM puso?" digitos={bt.acpm} atajos={[50000, 80000, 100000]}
-        onDigitos={(d) => setBt((b) => ({ ...b, acpm: d }))} onVolver={volver} onListo={() => ir('t-pago')} />
+        onDigitos={(d) => setBt((b) => ({ ...b, acpm: d }))} onVolver={volver} onListo={trasAcpm} />
     ); break
     case 't-pago': vista = (
       <Pregunta cliente={cli} pregunta={`¿${cli.nombre} le pagó algo?`} si="anotar cuánto" no="quedó debiendo" iconoSi="hand-coins-duotone"
-        onVolver={volver} onSi={() => ir('t-pago-valor')} onNo={() => { setBt((b) => ({ ...b, pago: '' })); ir('t-resumen') }} />
+        onVolver={volver} onSi={() => ir('t-pago-valor')} onNo={() => { setBt((b) => ({ ...b, pago: '' })); alResumen() }} />
     ); break
     case 't-pago-valor': {
       const total = totalTrabajo(enCurso)
       vista = (
         <Valor cliente={cli} pregunta="¿Cuánto le pagó?" digitos={bt.pago} atajos={total > 0 ? [total] : []}
-          etiqueta={(v) => `Todo · ${plata(v)}`} onDigitos={(d) => setBt((b) => ({ ...b, pago: d }))} onVolver={volver} onListo={() => ir('t-resumen')} />
+          etiqueta={(v) => `Todo · ${plata(v)}`} onDigitos={(d) => setBt((b) => ({ ...b, pago: d }))} onVolver={volver} onListo={alResumen} />
       ); break
     }
-    case 't-resumen': vista = <Resumen t={enCurso} pago={Number(bt.pago || 0)} dia={bt.dia} onDia={(d) => setBt((b) => ({ ...b, dia: d }))} onVolver={volver} onGuardar={guardarTrabajo} />; break
+    case 't-resumen': vista = (
+      <Resumen t={enCurso} pago={Number(bt.pago || 0)} recibio={(bt.editando && datos.cobros.find((c) => c.trabajoId === bt.editando)?.recibio) || yo}
+        dia={bt.dia} onDia={(d) => setBt((b) => ({ ...b, dia: d }))} editando={Boolean(bt.editando)}
+        onLabor={cambiarLabor} onOtraLabor={otraLabor} onAcpm={() => cambiarDesdeResumen('t-acpm')} onPago={() => cambiarDesdeResumen('t-pago')}
+        onVolver={volver} onGuardar={guardarTrabajo} />
+    ); break
     case 't-listo': vista = (
       <ListoTrabajo t={ult} pago={datos.cobros.find((c) => c.trabajoId === ult.id)?.valor ?? 0} onInicio={alInicio} onDeshacer={deshacer} />
     ); break
@@ -466,7 +546,7 @@ function Fila({ item, clientes = [], onAbrir }) {
   )
 }
 
-function Inicio({ yo, datos, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo, onCargarCopia }) {
+function Inicio({ yo, datos, deudas, onClientes, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo, onCargarCopia }) {
   return (
     <main class="scr">
       <header class="top">
@@ -482,6 +562,7 @@ function Inicio({ yo, datos, citasHoy, registros, clientes, trabajos, pagos, onH
           </button>
         ))}
       </div>
+      <ClientesRenglon deudas={deudas} onAbrir={onClientes} />
       {CONDUCTORES.includes(yo) && <MisHorasRenglon cuenta={cuentaConductor(trabajos, yo, pagos)} onAbrir={onHoras} />}
       <section class="last">
         <h2 class="lh">Lo último que se anotó</h2>

@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { Icon } from './Icon.jsx'
 import { Barra, Encabezado, Monto, Teclado, Atajos, Avatar, ConfirmarBorrado, vibrar } from './comunes.jsx'
 import { plata, fechaLarga, hora, nombreDia } from './formato.js'
-import { totalTrabajo, labor, tiempo, estadoTrabajos, ganadoConductor } from './reglas.js'
+import { totalTrabajo, labor, tiempo, estadoTrabajos, ganadoConductor, SOCIOS } from './reglas.js'
 import { Recibo, Sello } from './recibo.jsx'
 
 const mesDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -131,8 +131,6 @@ export function enMano(datos, persona) {
   return { recibido, salio: gastado + pagoConductor, tiene: recibido - gastado - pagoConductor }
 }
 
-const SOCIOS = ['Santiago', 'Raúl']
-
 // Cuentas: primero lo esencial (cuánto dejó el tractor en el mes), después cómo está repartido el dinero.
 function Cuentas({ datos, personas, deudas }) {
   const hoy = mesDe(new Date())
@@ -167,7 +165,7 @@ function Cuentas({ datos, personas, deudas }) {
         </dl>
         {ganancia > 0 && (
           <div class="g-socios">
-            <span>A cada socio, mitad y mitad</span>
+            <span>A cada socio, por partes iguales</span>
             <div>{SOCIOS.map((s) => <p><b>{s}</b>{plata(porSocio)}</p>)}</div>
           </div>
         )}
@@ -224,7 +222,7 @@ export function ElegirDeudor({ deudas, onElegir, onVolver }) {
   )
 }
 
-export function CuentaCliente({ d, onVolver, onAbrir, onCobrar }) {
+export function CuentaCliente({ d, onVolver, onAbrir, onCobrar, onEditar }) {
   const movs = [
     ...d.trabajos.map((t) => ({ tipo: 'trabajo', r: t, fecha: t.fecha })),
     ...d.pagos.map((p) => ({ tipo: 'cobro', r: p, fecha: p.fecha }))
@@ -233,7 +231,9 @@ export function CuentaCliente({ d, onVolver, onAbrir, onCobrar }) {
   const ultimoPago = d.pagos.reduce((m, p) => (!m || p.fecha > m ? p.fecha : m), null)
   return (
     <main class="scr">
-      <Encabezado titulo="Cuenta del cliente" onVolver={onVolver} />
+      <Encabezado titulo="Cuenta del cliente" onVolver={onVolver} derecha={onEditar && (
+        <button type="button" class="bar-boton" onClick={() => { vibrar(8); onEditar() }}><Icon name="pencil-simple-duotone" class="ic-xs" /> Editar</button>
+      )} />
       <section class="hero-horas con-sello">
         <div class="r-top"><Avatar cliente={d.cliente} /><span class="r-tipo">{d.cliente.nombre}{d.cliente.vereda && <small>{d.cliente.vereda}</small>}</span></div>
         <span class="hh-quien espacio">{d.debe > 0 ? 'Debe' : d.debe < 0 ? 'Tiene a favor' : 'Está a paz y salvo'}</span>
@@ -247,7 +247,7 @@ export function CuentaCliente({ d, onVolver, onAbrir, onCobrar }) {
       {movs.map((m) => m.tipo === 'trabajo' ? (
         <button type="button" class="row mov" onClick={() => onAbrir('trabajo', m.r.id)}>
           <span class="ic-caja"><Icon name="tractor-duotone" class="ic-s i-trabajo" /></span>
-          <span class="rt"><b>{m.r.labores.map((l) => l.tipo === 'remolcada' ? `${l.bultos} bultos` : `${labor(l.tipo).nombre} ${tiempo(l.minutos)}`).join(' + ')}</b><small>{nombreDia(m.r.fecha)} · {m.r.conductor}{estado[m.r.id]?.pagado ? <span class="tag-pagado">Pagado</span> : ''}</small></span>
+          <span class="rt"><b>{m.r.labores.map((l) => l.tipo === 'remolcada' ? `Remolcada ${l.bultos} bultos` : `${labor(l.tipo).nombre} ${tiempo(l.minutos)}`).join(' + ')}</b><small>{nombreDia(m.r.fecha)} · {m.r.conductor}{estado[m.r.id]?.pagado ? <span class="tag-pagado">Pagado</span> : ''}</small></span>
           <span class="amt">+ {plata(totalTrabajo(m.r))}</span>
           <Icon name="caret-right-bold" class="ic-xs flecha" />
         </button>

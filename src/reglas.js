@@ -1,5 +1,8 @@
 // Precios y cálculos del negocio. Todo en pesos y minutos.
+import { plata } from './formato.js'
 export const CONDUCTORES = ['Raúl', 'Leo']
+// Desde dic 2026 Leo también es socio: los tres ven y cambian todo.
+export const SOCIOS = ['Santiago', 'Raúl', 'Leo']
 
 export const LABORES = [
   { id: 'arada', nombre: 'Arada', detalle: 'de disco', porHora: true },
@@ -34,7 +37,7 @@ export function tiempo(min) {
 
 export function resumenLabor(l) {
   const n = labor(l.tipo).nombre
-  return l.tipo === 'remolcada' ? `${n} · ${l.bultos} bultos` : `${n} · ${tiempo(l.minutos)}`
+  return l.tipo === 'remolcada' ? `${n} · ${l.bultos} bultos × ${plata(l.precioBulto)}` : `${n} · ${tiempo(l.minutos)}`
 }
 
 // Lo que gana quien maneja: por hora y por bulto remolcado.

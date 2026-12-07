@@ -122,7 +122,7 @@ function Paso({ etiqueta, valor, unidad, onMenos, onMas }) {
   )
 }
 
-export function Tiempo({ cliente, tipo, inicial, onVolver, onListo }) {
+export function Tiempo({ cliente, tipo, inicial, onVolver, onListo, onQuitar }) {
   const [min, setMin] = useState(inicial?.minutos ?? 0)
   const [precio, setPrecio] = useState(inicial?.precioHora ?? 90000)
   const h = Math.floor(min / 60), m = min % 60
@@ -141,34 +141,60 @@ export function Tiempo({ cliente, tipo, inicial, onVolver, onListo }) {
         <span>{tiempo(min)} × {plata(precio)}</span>
         <b>{plata(Math.round((min / 60) * precio))}</b>
       </div>
+      {onQuitar && <QuitarLabor onQuitar={onQuitar} />}
       <button type="button" class="primary" disabled={!min} onClick={() => onListo({ tipo, minutos: min, precioHora: precio })}>Siguiente</button>
     </main>
   )
 }
 
-export function Bultos({ cliente, inicial, onVolver, onListo }) {
+export function Bultos({ cliente, inicial, onVolver, onListo, onQuitar }) {
   const [digitos, setDigitos] = useState(inicial ? String(inicial.bultos) : '')
-  const [dist, setDist] = useState(inicial?.distancia ?? 'cerca')
   const bultos = Number(digitos || 0)
-  const d = DISTANCIAS.find((x) => x.id === dist)
   return (
     <main class="scr">
       <Barra titulo={<>Remolcada · <b>{cliente.nombre}</b></>} onVolver={onVolver} color="trabajo" />
       <h1 class="q">¿Cuántos bultos?</h1>
       <Monto valor={bultos} unidad="bultos" />
-      <div class="chips">
-        {DISTANCIAS.map((x) => (
-          <button type="button" class={`chip ch-trabajo dos-lineas${dist === x.id ? ' on' : ''}`} onClick={() => { vibrar(8); setDist(x.id) }}>
-            {x.nombre}<small>{plata(x.precio)}</small>
-          </button>
-        ))}
-      </div>
       <Teclado digitos={digitos} onDigitos={setDigitos} sinMiles />
-      <button type="button" class="primary" disabled={!bultos}
-        onClick={() => onListo({ tipo: 'remolcada', bultos, distancia: dist, precioBulto: d.precio })}>
-        Siguiente{bultos ? ` · ${plata(bultos * d.precio)}` : ''}
+      {onQuitar && <QuitarLabor onQuitar={onQuitar} />}
+      <button type="button" class="primary" disabled={!bultos} onClick={() => onListo(bultos)}>Siguiente</button>
+    </main>
+  )
+}
+
+// El precio del bulto se pone después de contar los bultos; los de siempre quedan de atajo.
+export function PrecioBulto({ cliente, bultos, inicial, onVolver, onListo }) {
+  const [digitos, setDigitos] = useState(inicial ? String(inicial) : '')
+  const precio = Number(digitos || 0)
+  return (
+    <main class="scr">
+      <Barra titulo={<>Remolcada · <b>{cliente.nombre}</b></>} onVolver={onVolver} color="trabajo" />
+      <h1 class="q">¿A cómo el bulto?</h1>
+      <Monto valor={precio} />
+      <Atajos valores={DISTANCIAS.map((d) => d.precio)} actual={precio} etiqueta={plata} color="trabajo" alternar={false}
+        onElegir={(a) => setDigitos(String(a))} />
+      <Teclado digitos={digitos} onDigitos={setDigitos} sinMiles />
+      <div class="cuenta">
+        <span>{bultos} bultos × {plata(precio)}</span>
+        <b>{plata(bultos * precio)}</b>
+      </div>
+      <button type="button" class="primary" disabled={!precio}
+        onClick={() => onListo({ tipo: 'remolcada', bultos, precioBulto: precio, distancia: DISTANCIAS.find((d) => d.precio === precio)?.id ?? null })}>
+        Siguiente
       </button>
     </main>
+  )
+}
+
+function QuitarLabor({ onQuitar }) {
+  const [confirmando, setConfirmando] = useState(false)
+  return (
+    <>
+      <button type="button" class="ghost peligro-t quitar-labor" onClick={() => { vibrar(10); setConfirmando(true) }}>
+        <Icon name="trash-bold" class="ic-s" /> Quitar esta labor
+      </button>
+      {confirmando && <ConfirmarBorrado que="esta labor" onSi={onQuitar} onNo={() => setConfirmando(false)} />}
+    </>
   )
 }
 
@@ -235,20 +261,58 @@ function ElegirDia({ dia, onDia }) {
   )
 }
 
-export function Resumen({ t, pago, dia, onDia, onVolver, onGuardar }) {
+function FilaEditable({ icono, titulo, sub, valor, onTocar }) {
+  return (
+    <button type="button" class="row editable" onClick={() => { vibrar(8); onTocar() }}>
+      <span class="ic-caja"><Icon name={icono} class="ic-s i-trabajo" /></span>
+      <span class="rt"><b>{titulo}</b>{sub && <small>{sub}</small>}</span>
+      {valor && <span class="amt">{valor}</span>}
+      <span class="cambiar"><Icon name="pencil-simple-duotone" class="ic-xs" /></span>
+    </button>
+  )
+}
+
+const detalleLabor = (l) => l.tipo === 'remolcada'
+  ? `${l.bultos} bultos × ${plata(l.precioBulto)}`
+  : `${tiempo(l.minutos)} × ${plata(l.precioHora)}`
+
+// Antes de guardar (o al editar) se ve todo el trabajo; cada renglón se toca para cambiarlo.
+export function Resumen({ t, pago, recibio, dia, onDia, editando, onLabor, onOtraLabor, onAcpm, onPago, onVolver, onGuardar }) {
   const [guardando, setGuardando] = useState(false)
+  const total = totalTrabajo(t)
   return (
     <main class="scr">
-      <Barra titulo={T(t.cliente)} onVolver={onVolver} color="trabajo" />
-      <h1 class="q">Revise antes de guardar</h1>
-      <article class="recibo plano">
-        <div class="r-top"><Avatar cliente={t.cliente} />
-          <span class="r-tipo">{t.cliente.nombre}{t.vereda && <small>{t.vereda}</small>}</span></div>
-        <Cuenta t={t} pago={pago} />
-      </article>
+      <Barra titulo={T(t.cliente, editando ? 'Editar trabajo' : 'Trabajo')} onVolver={onVolver} color="trabajo" />
+      <h1 class="q">{editando ? 'Toque lo que quiera cambiar' : 'Revise antes de guardar'}</h1>
+      <div class="r-top resumen-cli"><Avatar cliente={t.cliente} />
+        <span class="r-tipo">{t.cliente.nombre}{t.vereda && <small>{t.vereda}</small>}</span></div>
+
+      <section class="bloque apretado">
+        {t.labores.map((l, i) => (
+          <FilaEditable icono={l.tipo === 'remolcada' ? 'truck-trailer-duotone' : 'tractor-duotone'}
+            titulo={labor(l.tipo).nombre} sub={detalleLabor(l)} valor={plata(valorLabor(l))} onTocar={() => onLabor(i)} />
+        ))}
+        <button type="button" class="anadir" onClick={() => { vibrar(10); onOtraLabor() }}>
+          <Icon name="plus-bold" class="ic-s" /> Añadir otra labor
+        </button>
+      </section>
+
+      <section class="bloque apretado">
+        <FilaEditable icono="gas-pump-duotone" titulo="ACPM del cliente"
+          sub={t.acpmCliente > 0 ? 'se le descuenta' : 'no puso'} valor={t.acpmCliente > 0 ? `− ${plata(t.acpmCliente)}` : null} onTocar={onAcpm} />
+        <FilaEditable icono="hand-coins-duotone" titulo="Pagó en el momento"
+          sub={pago > 0 ? `lo recibió ${recibio}` : 'quedó debiendo'} valor={pago > 0 ? plata(pago) : null} onTocar={onPago} />
+      </section>
+
+      <div class="cuenta total-trabajo">
+        <span>Total a cobrar{pago > 0 && <small>{pago >= total ? 'queda a paz y salvo' : `queda debiendo ${plata(total - pago)}`}</small>}</span>
+        <b>{plata(total)}</b>
+      </div>
       <ElegirDia dia={dia} onDia={onDia} />
       <div class="sp" />
-      <button type="button" class="primary" disabled={guardando} onClick={() => { setGuardando(true); onGuardar() }}>Guardar</button>
+      <button type="button" class="primary" disabled={guardando || !t.labores.length} onClick={() => { setGuardando(true); onGuardar() }}>
+        {editando ? 'Guardar cambios' : 'Guardar'}
+      </button>
     </main>
   )
 }
@@ -274,9 +338,14 @@ export function ListoTrabajo({ t, pago, onInicio, onDeshacer }) {
   )
 }
 
-export function ReciboTrabajo({ t, cliente, cobro, estado, yo, onVolver, onBorrar }) {
+export function ReciboTrabajo({ t, cliente, cobro, estado, yo, onVolver, onBorrar, onEditar }) {
   return (
     <Recibo tipo="Trabajo" color="trabajo" que="este trabajo" yo={yo} onVolver={onVolver} onBorrar={() => onBorrar(t.id)}
+      abajo={t.registradoPor === yo && (
+        <button type="button" class="primary con-ic" onClick={() => { vibrar(10); onEditar() }}>
+          <Icon name="pencil-simple-duotone" class="ic-s" /> Editar el trabajo
+        </button>
+      )}
       figura={<Avatar cliente={cliente} nombre={t.clienteNombre} />}
       titulo={t.clienteNombre} sub={t.vereda} valor={totalTrabajo(t)}
       detalle={<Cuenta t={t} pago={cobro?.valor ?? 0} />}
