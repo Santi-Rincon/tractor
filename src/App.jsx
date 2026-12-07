@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from './Icon.jsx'
 import { cargar, pedirPersistencia, guardarLista, guardarYo, guardarFoto, borrarFoto } from './store.js'
+import { fotoDeTexto } from './copia.js'
 import { plata, fechaLarga, saludo, cuando, nombreDia } from './formato.js'
 import { vibrar, nuevoId, Encabezado, ConfirmarBorrado, Avatar, COLORES_CLIENTE } from './comunes.jsx'
 import { CONDUCTORES, labor, totalTrabajo, tiempo, cuentaConductor, deudas, estadoTrabajos } from './reglas.js'
@@ -98,6 +99,13 @@ export function App() {
   }
 
   const elegirPersona = async (p) => { setYo(p); await guardarYo(p) }
+
+  // Une una copia de otro celular (o de antes de instalar la app) con lo de aquí.
+  const cargarCopia = async ({ cambios, fotos }) => {
+    for (const [id, texto] of fotos) { try { await guardarFoto(id, await fotoDeTexto(texto)) } catch {} }
+    await actualizar(cambios)
+    mostrarAviso('Se cargó la copia')
+  }
 
   // ---------- Gasto ----------
   const elegirCategoria = (c) => {
@@ -274,7 +282,7 @@ export function App() {
   let vista
   switch (pantalla) {
     case 'inicio': vista = (
-      <Inicio yo={yo} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
+      <Inicio yo={yo} datos={datos} onCargarCopia={cargarCopia} citasHoy={datos.citas.filter((c) => c.dia === diaClave(new Date()) && c.estado !== 'hecha').length} registros={registros} clientes={datos.clientes} trabajos={datos.trabajos} pagos={datos.pagos} onHoras={() => ir('horas')} onAbrir={abrir} onVerTodo={() => ir('historial')} onCambiar={() => elegirPersona(null)}
         onAccion={(a) => {
           if (a === 'gasto') { setBg(borradorGasto()); ir('g-categoria') }
           else if (a === 'trabajo') empezarTrabajo()
@@ -458,7 +466,7 @@ function Fila({ item, clientes = [], onAbrir }) {
   )
 }
 
-function Inicio({ yo, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo }) {
+function Inicio({ yo, datos, citasHoy, registros, clientes, trabajos, pagos, onHoras, onAccion, onCambiar, onAbrir, onVerTodo, onCargarCopia }) {
   return (
     <main class="scr">
       <header class="top">
@@ -485,7 +493,7 @@ function Inicio({ yo, citasHoy, registros, clientes, trabajos, pagos, onHoras, o
           </button>
         )}
       </section>
-      <GuardarCopia yo={yo} />
+      <GuardarCopia yo={yo} datos={datos} onCargar={onCargarCopia} />
     </main>
   )
 }

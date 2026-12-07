@@ -464,3 +464,6 @@ small.ocupado { color: var(--agenda) !important; } small.libre { color: var(--tr
 .hoja-nota { font-size: 16px; color: var(--suave); max-width: 300px; line-height: 1.35; margin-top: -6px; }
 .enviar-copia { background: var(--agenda); color: #fff; }
 .enviar-copia:disabled { opacity: .6; }
+.hoja-nota.mal { color: var(--peligro); }
+.cargar-copia { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; font-size: 17px; background: var(--tarjeta); color: var(--agenda); border: 2px solid #D3DACD; box-shadow: 0 3px 0 #D3DACD; }
+.boton.ancho { width: 100%; }
