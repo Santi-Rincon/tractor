@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { Icon } from './Icon.jsx'
 import { Barra, Encabezado, Monto, Teclado, Atajos, Avatar, ConfirmarBorrado, vibrar } from './comunes.jsx'
 import { plata, fechaLarga, hora, nombreDia } from './formato.js'
-import { totalTrabajo, labor, tiempo, estadoTrabajos, ganadoConductor, SOCIOS } from './reglas.js'
+import { totalTrabajo, labor, tiempo, estadoTrabajos, ganadoConductor } from './reglas.js'
 import { Recibo, Sello } from './recibo.jsx'
 
 const mesDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -143,7 +143,6 @@ function Cuentas({ datos, personas, deudas }) {
   const gastos = suma(delMes(datos.gastos, mes))
   const conductor = suma(trabajosMes, ganadoConductor)
   const ganancia = trabajado - gastos - conductor
-  const porSocio = Math.round(ganancia / SOCIOS.length)
   const porCobrar = suma(deudas.filter((d) => d.debe > 0), (d) => d.debe)
   const nombreMes = MESES[m - 1][0].toUpperCase() + MESES[m - 1].slice(1)
 
@@ -163,12 +162,6 @@ function Cuentas({ datos, personas, deudas }) {
           <div><dt>Gastos</dt><dd>− {plata(gastos)}</dd></div>
           <div><dt>Conductor</dt><dd>− {plata(conductor)}</dd></div>
         </dl>
-        {ganancia > 0 && (
-          <div class="g-socios">
-            <span>A cada socio, por partes iguales</span>
-            <div>{SOCIOS.map((s) => <p><b>{s}</b>{plata(porSocio)}</p>)}</div>
-          </div>
-        )}
       </section>
 
       <section class="bloque">
